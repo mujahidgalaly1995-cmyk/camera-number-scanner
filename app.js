@@ -4,10 +4,10 @@
     const STORAGE_KEY = 'mujahid-scanner-items-v1';
     const HINT_KEY = 'mujahid-scanner-install-hint';
     const AUTO_PREF_KEY = 'mujahid-scanner-auto';
-    const AUTO_SCAN_INTERVAL_MS = 1000;
+    const AUTO_SCAN_INTERVAL_MS = 800;
     const AUTO_MIN_CONFIDENCE = 55;
     const MANUAL_MIN_CONFIDENCE = 55;
-    const MIN_READ_CONFIDENCE = 40;
+    const MIN_READ_CONFIDENCE = 55;
 
     // ---------- State ----------
     let items = loadItems();
@@ -425,7 +425,9 @@
         const drawW = ax2 - ax;
         const drawH = ay2 - ay;
 
-        const analysisScale = Math.min(1, 900 / drawW);
+        // This pass only locates the text band; OCR still uses the full camera
+        // crop. Bound the analysis image to reduce per-frame work on phones.
+        const analysisScale = Math.min(1, 640 / Math.max(drawW, drawH));
         const aw = Math.max(1, Math.round(drawW * analysisScale));
         const ah = Math.max(1, Math.round(drawH * analysisScale));
 
@@ -555,6 +557,7 @@
         paddedCtx.fillStyle = '#ffffff';
         paddedCtx.fillRect(0, 0, padded.width, padded.height);
         paddedCtx.drawImage(cropCanvas, margin, margin);
+        padded.dataset.ocrBinarized = binarize ? 'true' : 'false';
 
         return padded;
     }
@@ -576,17 +579,21 @@
         const data = ctx.getImageData(0, 0, width, height).data;
         const total = width * height;
         const gray = new Uint8ClampedArray(total);
-        const histogram = new Uint32Array(256);
+        const isBinary = canvas.dataset.ocrBinarized === 'true';
+        const histogram = isBinary ? null : new Uint32Array(256);
         for (let i = 0, p = 0; i < data.length; i += 4, p++) {
             const g = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) | 0;
             gray[p] = g;
-            histogram[g]++;
+            if (histogram) histogram[g]++;
         }
 
-        // The binary frame from enhanceCanvas only has 0/255 values, where Otsu
-        // has no split to find; fall back to the midpoint.
-        let threshold = ScannerOCR.otsuFromHistogram(histogram, total);
-        if (threshold <= 0 || threshold >= 255) threshold = 128;
+        // A binarized frame has only 0/255 values, so Otsu adds a full image
+        // pass without improving the split. Keep Otsu for grayscale frames.
+        let threshold = 128;
+        if (!isBinary) {
+            threshold = ScannerOCR.otsuFromHistogram(histogram, total);
+            if (threshold <= 0 || threshold >= 255) threshold = 128;
+        }
         const binary = new Uint8Array(total);
         for (let p = 0; p < total; p++) binary[p] = gray[p] < threshold ? 1 : 0;
 
@@ -663,6 +670,25 @@
                 if (best && best.confidence >= MANUAL_MIN_CONFIDENCE) break;
                 if (attempt < frames.length - 1) {
                     await new Promise((resolve) => setTimeout(resolve, isAuto ? 60 : 120));
+                }
+            }
+
+            // Confirm medium-confidence reads on a fresh frame. This avoids
+            // adding a value based on one blurry or noisy image.
+            if (best && best.confidence < 70) {
+                const confirmImage = captureViewfinderFrame(true);
+                if (confirmImage) {
+                    const confirmation = await recognizeFrame(worker, confirmImage);
+                    if (
+                        confirmation.candidate !== best.candidate ||
+                        confirmation.confidence < AUTO_MIN_CONFIDENCE
+                    ) {
+                        best = null;
+                    } else {
+                        best.confidence = Math.min(best.confidence, confirmation.confidence);
+                    }
+                } else {
+                    best = null;
                 }
             }
 
