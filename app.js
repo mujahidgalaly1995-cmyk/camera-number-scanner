@@ -427,7 +427,7 @@
 
         // This pass only locates the text band; OCR still uses the full camera
         // crop. Bound the analysis image to reduce per-frame work on phones.
-        const analysisScale = Math.min(1, 640 / Math.max(drawW, drawH));
+        const analysisScale = Math.min(1, 900 / Math.max(drawW, drawH));
         const aw = Math.max(1, Math.round(drawW * analysisScale));
         const ah = Math.max(1, Math.round(drawH * analysisScale));
 
@@ -649,7 +649,11 @@
         try {
             const worker = await initTesseractWorker();
             const frames = isAuto
-                ? [() => captureViewfinderFrame(true)]
+                ? [
+                    () => captureViewfinderFrame(true),
+                    () => captureViewfinderFrame(false),
+                    () => captureViewfinderFrame(true),
+                ]
                 : [
                     () => captureViewfinderFrame(true),
                     () => captureViewfinderFrame(false),
@@ -657,6 +661,7 @@
                 ];
             let best = null;
             let captured = false;
+            const reads = [];
 
             for (let attempt = 0; attempt < frames.length; attempt++) {
                 const image = frames[attempt]();
@@ -664,31 +669,19 @@
                 captured = true;
 
                 const result = await recognizeFrame(worker, image);
-                if (result.candidate !== null && result.confidence >= MIN_READ_CONFIDENCE && (!best || result.confidence > best.confidence)) {
-                    best = result;
+                if (result.candidate !== null && result.confidence >= MIN_READ_CONFIDENCE) {
+                    reads.push(result);
+                    const matching = reads.filter((read) => read.candidate === result.candidate);
+                    if (matching.length >= 2) {
+                        best = {
+                            candidate: result.candidate,
+                            confidence: Math.min(...matching.map((read) => read.confidence)),
+                        };
+                        break;
+                    }
                 }
-                if (best && best.confidence >= MANUAL_MIN_CONFIDENCE) break;
                 if (attempt < frames.length - 1) {
                     await new Promise((resolve) => setTimeout(resolve, isAuto ? 60 : 120));
-                }
-            }
-
-            // Confirm medium-confidence reads on a fresh frame. This avoids
-            // adding a value based on one blurry or noisy image.
-            if (best && best.confidence < 70) {
-                const confirmImage = captureViewfinderFrame(true);
-                if (confirmImage) {
-                    const confirmation = await recognizeFrame(worker, confirmImage);
-                    if (
-                        confirmation.candidate !== best.candidate ||
-                        confirmation.confidence < AUTO_MIN_CONFIDENCE
-                    ) {
-                        best = null;
-                    } else {
-                        best.confidence = Math.min(best.confidence, confirmation.confidence);
-                    }
-                } else {
-                    best = null;
                 }
             }
 
