@@ -5,9 +5,9 @@
     const HINT_KEY = 'mujahid-scanner-install-hint';
     const AUTO_PREF_KEY = 'mujahid-scanner-auto';
     const AUTO_SCAN_INTERVAL_MS = 800;
-    const AUTO_MIN_CONFIDENCE = 55;
-    const MANUAL_MIN_CONFIDENCE = 55;
-    const MIN_READ_CONFIDENCE = 55;
+    const AUTO_MIN_CONFIDENCE = 65;
+    const MANUAL_MIN_CONFIDENCE = 65;
+    const MIN_READ_CONFIDENCE = 65;
 
     // ---------- State ----------
     let items = loadItems();
