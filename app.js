@@ -26,7 +26,6 @@
     let autoScanPref = loadAutoPref();
     let searchQuery = '';
     let zoomLevel = 1;
-    let hardwareZoom = false;
 
     // ---------- Elements ----------
     const $ = (id) => document.getElementById(id);
@@ -210,7 +209,6 @@
         }
 
         stopCameraStream();
-        hardwareZoom = false;
 
         try {
             videoStream = await navigator.mediaDevices.getUserMedia({
@@ -265,25 +263,10 @@
         });
     }
 
-    async function setZoom(level) {
+    function setZoom(level) {
         zoomLevel = level;
-        hardwareZoom = false;
         updateZoomControls();
         video.style.transform = level > 1 ? `scale(${level})` : '';
-
-        const track = videoStream && videoStream.getVideoTracks ? videoStream.getVideoTracks()[0] : null;
-        if (!track || typeof track.getCapabilities !== 'function') return;
-
-        try {
-            const caps = track.getCapabilities();
-            if (caps.zoom && level >= caps.zoom.min && level <= caps.zoom.max) {
-                await track.applyConstraints({ advanced: [{ zoom: level }] });
-                hardwareZoom = true;
-                video.style.transform = '';
-            }
-        } catch (e) {
-            hardwareZoom = false;
-        }
     }
 
     // ---------- OCR worker ----------
@@ -346,7 +329,7 @@
         const frameRect = viewfinder.getBoundingClientRect();
         if (!stageRect.width || !stageRect.height) return null;
 
-        const digitalZoom = hardwareZoom ? 1 : zoomLevel;
+        const digitalZoom = zoomLevel;
         const scale = Math.max(stageRect.width / video.videoWidth, stageRect.height / video.videoHeight) * digitalZoom;
         const mediaW = video.videoWidth * scale;
         const mediaH = video.videoHeight * scale;
