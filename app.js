@@ -633,10 +633,10 @@
         try {
             const worker = await initTesseractWorker();
             const frames = [
+                () => captureViewfinderFrame(2),
                 () => captureViewfinderFrame(true),
                 () => captureViewfinderFrame(false),
                 () => captureViewfinderFrame(true),
-                () => captureViewfinderFrame(2),
             ];
             let best = null;
             let captured = false;
@@ -648,15 +648,15 @@
                 captured = true;
 
                 const result = await recognizeFrame(worker, image);
-                if (result.candidate !== null && result.confidence >= MIN_READ_CONFIDENCE) {
+                if (result.candidate !== null) {
                     reads.push(result);
                     const matching = reads.filter((read) => read.candidate === result.candidate);
                     if (matching.length >= 2) {
-                        best = {
-                            candidate: result.candidate,
-                            confidence: Math.min(...matching.map((read) => read.confidence)),
-                        };
-                        break;
+                        const confidence = Math.max(...matching.map((read) => read.confidence));
+                        if (confidence >= MIN_READ_CONFIDENCE) {
+                            best = { candidate: result.candidate, confidence };
+                            break;
+                        }
                     }
                 }
                 if (attempt < frames.length - 1) {
