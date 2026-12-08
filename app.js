@@ -5,9 +5,9 @@
     const HINT_KEY = 'mujahid-scanner-install-hint';
     const AUTO_PREF_KEY = 'mujahid-scanner-auto';
     const AUTO_SCAN_INTERVAL_MS = 800;
-    const AUTO_MIN_CONFIDENCE = 65;
-    const MANUAL_MIN_CONFIDENCE = 65;
-    const MIN_READ_CONFIDENCE = 65;
+    const AUTO_MIN_CONFIDENCE = 55;
+    const MANUAL_MIN_CONFIDENCE = 55;
+    const MIN_READ_CONFIDENCE = 55;
 
     // ---------- State ----------
     let items = loadItems();
@@ -606,14 +606,9 @@
         // weak, with no Latin letters around it, as "nothing found" and let
         // the Arabic classifier try. A confident Latin read is never replaced.
         const hasLetters = /[A-Za-z]/.test(data.text || '');
-        if (candidate === null || confidence < 75) {
+        if (candidate === null || (confidence < 45 && !hasLetters)) {
             const arabic = recognizeArabicCanvas(image);
-            const shouldPreferArabic = arabic && (
-                candidate === null ||
-                (arabic.confidence >= 70 && arabic.confidence >= confidence - 5) ||
-                (confidence < 45 && !hasLetters && arabic.confidence > confidence)
-            );
-            if (shouldPreferArabic) {
+            if (arabic && (candidate === null || arabic.confidence > confidence)) {
                 candidate = arabic.candidate;
                 confidence = arabic.confidence;
             }
@@ -640,6 +635,7 @@
             const frames = [
                 () => captureViewfinderFrame(true),
                 () => captureViewfinderFrame(false),
+                () => captureViewfinderFrame(true),
                 () => captureViewfinderFrame(2),
             ];
             let best = null;
