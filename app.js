@@ -5,9 +5,7 @@
     const HINT_KEY = 'mujahid-scanner-install-hint';
     const AUTO_PREF_KEY = 'mujahid-scanner-auto';
     const AUTO_SCAN_INTERVAL_MS = 800;
-    const AUTO_MIN_CONFIDENCE = 55;
     const MANUAL_MIN_CONFIDENCE = 55;
-    const MIN_READ_CONFIDENCE = 55;
 
     // ---------- State ----------
     let items = loadItems();
@@ -652,11 +650,11 @@
                     reads.push(result);
                     const matching = reads.filter((read) => read.candidate === result.candidate);
                     if (matching.length >= 2) {
-                        const confidence = Math.max(...matching.map((read) => read.confidence));
-                        if (confidence >= MIN_READ_CONFIDENCE) {
-                            best = { candidate: result.candidate, confidence };
-                            break;
-                        }
+                        best = {
+                            candidate: result.candidate,
+                            confidence: Math.max(...matching.map((read) => read.confidence)),
+                        };
+                        break;
                     }
                 }
                 if (attempt < frames.length - 1) {
@@ -666,11 +664,6 @@
 
             if (best && best.candidate !== null) {
                 if (isAuto) {
-                    if (best.confidence < AUTO_MIN_CONFIDENCE) {
-                        autoMisses++;
-                        if (autoMisses >= 2) lastAutoAdd = { value: null };
-                        return;
-                    }
                     autoMisses = 0;
                     // Keep aiming at the same paper without adding duplicates.
                     if (lastAutoAdd.value === best.candidate) return;
