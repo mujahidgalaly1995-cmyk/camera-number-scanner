@@ -428,7 +428,7 @@
 
         // This pass only locates the text band; OCR still uses the full camera
         // crop. Bound the analysis image to reduce per-frame work on phones.
-        const analysisScale = Math.min(1, 900 / Math.max(drawW, drawH));
+        const analysisScale = Math.min(1, 640 / Math.max(drawW, drawH));
         const aw = Math.max(1, Math.round(drawW * analysisScale));
         const ah = Math.max(1, Math.round(drawH * analysisScale));
 
