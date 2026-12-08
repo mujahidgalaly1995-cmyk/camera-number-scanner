@@ -393,9 +393,10 @@
             stretched[value]++;
         }
 
-        const threshold = binarize ? ScannerOCR.otsuFromHistogram(stretched, total) : -1;
+        const adaptive = binarize === 2 ? ScannerOCR.adaptiveBinarize(gray, width, height) : null;
+        const threshold = binarize === true ? ScannerOCR.otsuFromHistogram(stretched, total) : -1;
         for (let p = 0; p < total; p++) {
-            const value = binarize ? (gray[p] < threshold ? 0 : 255) : gray[p];
+            const value = adaptive ? (adaptive[p] ? 0 : 255) : binarize === true ? (gray[p] < threshold ? 0 : 255) : gray[p];
             const i = p * 4;
             data[i] = value;
             data[i + 1] = value;
@@ -557,7 +558,7 @@
         paddedCtx.fillStyle = '#ffffff';
         paddedCtx.fillRect(0, 0, padded.width, padded.height);
         paddedCtx.drawImage(cropCanvas, margin, margin);
-        padded.dataset.ocrBinarized = binarize ? 'true' : 'false';
+        padded.dataset.ocrBinarized = binarize === false ? 'false' : 'true';
 
         return padded;
     }
@@ -622,9 +623,14 @@
         // weak, with no Latin letters around it, as "nothing found" and let
         // the Arabic classifier try. A confident Latin read is never replaced.
         const hasLetters = /[A-Za-z]/.test(data.text || '');
-        if (candidate === null || (confidence < 45 && !hasLetters)) {
+        if (candidate === null || confidence < 75) {
             const arabic = recognizeArabicCanvas(image);
-            if (arabic && (candidate === null || arabic.confidence > confidence)) {
+            const shouldPreferArabic = arabic && (
+                candidate === null ||
+                (arabic.confidence >= 70 && arabic.confidence >= confidence - 5) ||
+                (confidence < 45 && !hasLetters && arabic.confidence > confidence)
+            );
+            if (shouldPreferArabic) {
                 candidate = arabic.candidate;
                 confidence = arabic.confidence;
             }
@@ -648,17 +654,11 @@
 
         try {
             const worker = await initTesseractWorker();
-            const frames = isAuto
-                ? [
-                    () => captureViewfinderFrame(true),
-                    () => captureViewfinderFrame(false),
-                    () => captureViewfinderFrame(true),
-                ]
-                : [
-                    () => captureViewfinderFrame(true),
-                    () => captureViewfinderFrame(false),
-                    () => captureViewfinderFrame(true),
-                ];
+            const frames = [
+                () => captureViewfinderFrame(true),
+                () => captureViewfinderFrame(false),
+                () => captureViewfinderFrame(2),
+            ];
             let best = null;
             let captured = false;
             const reads = [];
