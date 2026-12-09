@@ -565,6 +565,9 @@
         paddedCtx.drawImage(cropCanvas, margin, margin);
         padded.dataset.ocrBinarized = binarize === false ? 'false' : 'true';
         padded.dataset.ocrClipped = valueCropClipped ? 'true' : 'false';
+        padded.dataset.ocrValueFocused = valueFocus ? 'true' : 'false';
+        padded.dataset.ocrTextLike =
+            !valueFocus && detected && detected.w / Math.max(1, detected.h) > 5.5 ? 'true' : 'false';
 
         return padded;
     }
@@ -640,6 +643,8 @@
             candidate,
             confidence,
             clipped: image.dataset && image.dataset.ocrClipped === 'true',
+            valueFocused: image.dataset && image.dataset.ocrValueFocused === 'true',
+            textLike: image.dataset && image.dataset.ocrTextLike === 'true',
         };
     }
 
@@ -678,7 +683,7 @@
                 captured = true;
 
                 const result = await recognizeFrame(worker, image);
-                if (result.candidate !== null && !result.clipped) {
+                if (result.candidate !== null && !result.clipped && !result.textLike) {
                     reads.push(result);
                     // A very clear read is safe to return immediately; unclear
                     // frames still require agreement from a second preprocessing pass.
