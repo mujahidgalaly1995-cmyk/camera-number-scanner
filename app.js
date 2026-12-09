@@ -388,7 +388,7 @@
         ctx.putImageData(imgData, 0, 0);
     }
 
-    function captureViewfinderFrame(binarize = true) {
+    function captureViewfinderFrame(binarize = true, valueFocus = false) {
         const square = getStripMapping();
         if (!square) return null;
 
@@ -485,13 +485,17 @@
             }
         }
 
-        let cropX = sx;
-        let cropY = sy;
-        let cropW = sw;
-        let cropH = sh;
-        let upscale = Math.min(2.5, Math.max(1.5, 900 / Math.max(1, sw)));
+        // Forms often put a label above a right-aligned value. If the
+        // label row is detected first, retry a tight lower-right value crop.
+        let cropX = valueFocus ? sx + sw * 0.62 : sx;
+        let cropY = valueFocus ? sy + sh * 0.48 : sy;
+        let cropW = valueFocus ? sw * 0.28 : sw;
+        let cropH = valueFocus ? sh * 0.48 : sh;
+        let upscale = valueFocus
+            ? Math.min(6, Math.max(2, 60 / Math.max(1, sh * 0.18)))
+            : Math.min(2.5, Math.max(1.5, 900 / Math.max(1, sw)));
 
-        if (detected) {
+        if (detected && !valueFocus) {
             const padXp = Math.max(8, Math.round(detected.w * 0.14));
             const padYp = Math.max(8, Math.round(detected.h * 0.5));
             const rx = Math.max(sx, detected.x - padXp);
@@ -636,7 +640,8 @@
                 () => captureViewfinderFrame(2),
                 () => captureViewfinderFrame(true),
                 () => captureViewfinderFrame(false),
-                () => captureViewfinderFrame(true),
+                () => captureViewfinderFrame(2, true),
+                () => captureViewfinderFrame(false, true),
             ];
             let best = null;
             let captured = false;
@@ -657,10 +662,17 @@
                         break;
                     }
                     const matching = reads.filter((read) => read.candidate === result.candidate);
-                    if (matching.length >= 2) {
+                    const matchingConfidence = matching.reduce(
+                        (sum, read) => sum + Math.max(0, read.confidence),
+                        0
+                    );
+                    // Two weak reads of label strokes must not become a number.
+                    // Keep uncertain reads moving until they agree with enough
+                    // combined confidence or the value-focused crop is tried.
+                    if (matching.length >= 2 && matchingConfidence >= 90) {
                         best = {
                             candidate: result.candidate,
-                            confidence: Math.max(...matching.map((read) => read.confidence)),
+                            confidence: Math.round(matchingConfidence / matching.length),
                         };
                         break;
                     }
