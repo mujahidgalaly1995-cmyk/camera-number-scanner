@@ -446,7 +446,9 @@
             region.left + region.width <= sqRight + tolerance &&
             region.top + region.height <= sqBottom + tolerance;
 
-        const focusX = (sqLeft + sqRight) / 2;
+        // Values on forms are commonly right-aligned below their label.
+        // Bias focus toward the value so OCR does not turn label strokes into digits.
+        const focusX = sqLeft + (sqRight - sqLeft) * 0.72;
         let band = ScannerOCR.findTextRegion(binary, aw, ah, focusX);
         let detected = null;
 
