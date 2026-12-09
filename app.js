@@ -487,9 +487,10 @@
 
         // Forms often put a label above a right-aligned value. If the
         // label row is detected first, retry a tight lower-right value crop.
-        let cropX = valueFocus ? sx + sw * 0.62 : sx;
-        let cropY = valueFocus ? sy + sh * 0.48 : sy;
-        let cropW = valueFocus ? sw * 0.28 : sw;
+        const isWideValueCrop = valueFocus === 'wide';
+        let cropX = valueFocus ? sx + sw * (isWideValueCrop ? 0.52 : 0.62) : sx;
+        let cropY = valueFocus ? sy + sh * 0.49 : sy;
+        let cropW = valueFocus ? sw * (isWideValueCrop ? 0.36 : 0.21) : sw;
         let cropH = valueFocus ? sh * 0.48 : sh;
         let upscale = valueFocus
             ? Math.min(6, Math.max(2, 60 / Math.max(1, sh * 0.18)))
@@ -535,6 +536,23 @@
 
         enhanceCanvas(cropCanvas, binarize);
 
+        // Reject a lower-right fallback crop if a digit touches its left edge;
+        // that can mean a longer value was cut and only its suffix remains.
+        let valueCropClipped = false;
+        if (valueFocus) {
+            const pixels = ctx.getImageData(0, 0, outW, outH).data;
+            const edgeWidth = Math.max(2, Math.round(outW * 0.12));
+            const yStart = Math.round(outH * 0.12);
+            const yEnd = Math.round(outH * 0.88);
+            let darkEdgePixels = 0;
+            for (let y = yStart; y < yEnd; y++) {
+                for (let x = 0; x < edgeWidth; x++) {
+                    if (pixels[(y * outW + x) * 4] < 110) darkEdgePixels++;
+                }
+            }
+            valueCropClipped = darkEdgePixels >= Math.max(3, Math.round(outH * 0.04));
+        }
+
         // Tesseract needs whitespace around the glyphs; a plain white frame
         // measurably improves recognition of short digit strings.
         const margin = Math.max(14, Math.round(outH * 0.25));
@@ -546,6 +564,7 @@
         paddedCtx.fillRect(0, 0, padded.width, padded.height);
         paddedCtx.drawImage(cropCanvas, margin, margin);
         padded.dataset.ocrBinarized = binarize === false ? 'false' : 'true';
+        padded.dataset.ocrClipped = valueCropClipped ? 'true' : 'false';
 
         return padded;
     }
@@ -617,7 +636,11 @@
                 confidence = arabic.confidence;
             }
         }
-        return { candidate, confidence };
+        return {
+            candidate,
+            confidence,
+            clipped: image.dataset && image.dataset.ocrClipped === 'true',
+        };
     }
 
     async function performScan(isAuto = false) {
@@ -640,8 +663,10 @@
                 () => captureViewfinderFrame(2),
                 () => captureViewfinderFrame(true),
                 () => captureViewfinderFrame(false),
-                () => captureViewfinderFrame(2, true),
+                () => captureViewfinderFrame(false, 'wide'),
                 () => captureViewfinderFrame(false, true),
+                () => captureViewfinderFrame(2, 'wide'),
+                () => captureViewfinderFrame(2, true),
             ];
             let best = null;
             let captured = false;
@@ -653,7 +678,7 @@
                 captured = true;
 
                 const result = await recognizeFrame(worker, image);
-                if (result.candidate !== null) {
+                if (result.candidate !== null && !result.clipped) {
                     reads.push(result);
                     // A very clear read is safe to return immediately; unclear
                     // frames still require agreement from a second preprocessing pass.
