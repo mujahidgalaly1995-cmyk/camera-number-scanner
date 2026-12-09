@@ -648,6 +648,12 @@
                 const result = await recognizeFrame(worker, image);
                 if (result.candidate !== null) {
                     reads.push(result);
+                    // A very clear read is safe to return immediately; unclear
+                    // frames still require agreement from a second preprocessing pass.
+                    if (result.confidence >= 90) {
+                        best = result;
+                        break;
+                    }
                     const matching = reads.filter((read) => read.candidate === result.candidate);
                     if (matching.length >= 2) {
                         best = {
